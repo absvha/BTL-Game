@@ -152,5 +152,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerBullet
   moveSpeed: 20
-  timeDestroy: 0.5
   damage: 1
+  lifeTime: 3
+  bloodPrefab: {fileID: 6822315753203408786, guid: a38439fcae70fa7439aaa6b23b7eab59, type: 3}

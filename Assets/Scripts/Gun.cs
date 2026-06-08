@@ -1,5 +1,7 @@
 ﻿using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro; // Đảm bảo bạn đã cài đặt TextMeshPro trong Project
+using System.Collections;
 
 public class GunRotation : MonoBehaviour
 {
@@ -8,20 +10,27 @@ public class GunRotation : MonoBehaviour
     [SerializeField] private GameObject bulletPrefabs;
     [SerializeField] private float shotDelay = 0.30f;
     [SerializeField] private int maxAmmo = 20;
-  
+    [SerializeField] private float reloadTime = 2f; // Thời gian nạp đạn
 
-    public int currentAmmo;
+    [Header("UI Settings")]
+    [SerializeField] private TextMeshProUGUI ammoText;
+
+    private int currentAmmo;
     private float nextShot;
+    private bool isReloading = false;
 
     private void Start()
     {
         currentAmmo = maxAmmo;
+        UpdateAmmoUI();
     }
 
     void Update()
     {
+        if (isReloading) return; // Khóa mọi hành động khi đang nạp đạn
+
         RotateGun();
-        Shoot(); 
+        Shoot();
         Reload();
     }
 
@@ -29,59 +38,65 @@ public class GunRotation : MonoBehaviour
     {
         if (Mouse.current == null) return;
 
-        // 1. Lấy vị trí chuột trên màn hình
         Vector2 mouseScreenPosition = Mouse.current.position.ReadValue();
-
-        // 2. Chuyển sang World Point
         Vector3 mouseWorldPosition = Camera.main.ScreenToWorldPoint(mouseScreenPosition);
-        mouseWorldPosition.z = transform.position.z; // Giữ nguyên trục Z
+        mouseWorldPosition.z = transform.position.z;
 
-        // 3. Tính hướng từ súng ra chuột
         Vector3 displacement = mouseWorldPosition - transform.position;
-
-        // 4. Tính góc xoay bằng lượng giác Atan2 (trả về góc -180 đến 180 độ)
         float angle = Mathf.Atan2(displacement.y, displacement.x) * Mathf.Rad2Deg;
 
-        // 5. Luôn xoay súng chĩa theo chuột bất kể bên nào
         transform.rotation = Quaternion.Euler(0, 0, angle);
 
-        // 6. Kiểm tra nếu góc quay nằm ngoài khoảng -90 đến 90 (chuột ở bên trái)
+        // Lật súng theo hướng chuột
         if (Mathf.Abs(angle) > 90f)
-        {
-            // Scale X=1 để hướng súng bên trái, Scale Y=-1 để lật ngược súng lên trên (không bị úp)
             transform.localScale = new Vector3(1, -1, 1);
-        }
         else
-        {
-            // Chuột bên phải: Trạng thái bình thường
             transform.localScale = new Vector3(1, 1, 1);
-        }
     }
 
     void Shoot()
     {
         if (Mouse.current == null) return;
 
-        
         bool isLeftMouseClicked = Mouse.current.leftButton.wasPressedThisFrame;
 
         if (isLeftMouseClicked && currentAmmo > 0 && Time.time > nextShot)
         {
             nextShot = Time.time + shotDelay;
-
-
             Instantiate(bulletPrefabs, firePos.position, firePos.rotation);
-
             currentAmmo--;
+            UpdateAmmoUI();
         }
     }
 
     void Reload()
     {
         bool isRightMouseClicked = Mouse.current.rightButton.wasPressedThisFrame;
-        if (isRightMouseClicked && currentAmmo < maxAmmo)
+        if (isRightMouseClicked && currentAmmo < maxAmmo && !isReloading)
         {
-            currentAmmo = maxAmmo;
+            StartCoroutine(ReloadRoutine());
         }
+    }
+
+    private IEnumerator ReloadRoutine()
+    {
+        isReloading = true;
+        ammoText.text = "Reloading"; // Thông báo trên UI
+
+        yield return new WaitForSeconds(reloadTime); // Chờ 2 giây
+
+        currentAmmo = maxAmmo;
+        isReloading = false;
+        UpdateAmmoUI();
+    }
+
+    void UpdateAmmoUI()
+    {
+        if (ammoText == null) return;
+
+        if (currentAmmo > 0)
+            ammoText.text = currentAmmo.ToString();
+        else
+            ammoText.text = "Empty";
     }
 }

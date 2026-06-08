@@ -1,32 +1,60 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using TMPro;
+
 public class PlayerController : MonoBehaviour
 {
-    //movement
+    // Singleton pattern giúp các script khác (như Coin, Quái) dễ dàng gọi PlayerController.Instance
+    public static PlayerController Instance { get; private set; }
+
+    [Header("MOVEMENT SETTINGS ")]
     public InputAction moveAction;
+    [SerializeField] private float speed = 5.0f;
+
     private Rigidbody2D rb;
-    Vector2 move;
-    public float speed = 5.0f;
+    private Vector2 move;
     private SpriteRenderer spriteRenderer;
     private Animator animator;
-    //Hp
-    [SerializeField] protected float maxHp = 20f;
-    protected float currentHp;
+
+    [Header("HP UI & STATS ")]
+    [SerializeField] private float maxHp = 20f;
+    private float currentHp;
     [SerializeField] private Image hpBar;
 
-    [Header("Damage Cooldown")]
+    [Header("DAMAGE COOLDOWN")]
     [SerializeField] private float damageCooldownSeconds = 1f;
     private float nextDamageTime = 0f;
 
+    [Header("MONEY SETTINGS ")]
+    [SerializeField] public int totalMoney = 0;
+    [SerializeField] private TextMeshProUGUI moneyText; 
+
+    [Header("AUDIO SETTINGS ")]
+    [SerializeField] private AudioManager audioManager; 
+    [Header("INTERACTION SETTINGS ")]
+    public InputAction TalkAction;
+
+    public int TotalMoney => totalMoney; 
+
     private void Awake()
     {
-        rb= GetComponent<Rigidbody2D>();
+        // Thiết lập Singleton Pattern Chống trùng lặp Object Player khi chuyển Scene
+        if (Instance == null)
+        {
+            Instance = this;
+        }
+        else
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        rb = GetComponent<Rigidbody2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
         animator = GetComponent<Animator>();
 
-        // Top-down: thường cần tắt gravity + khóa rotation để không bị rung khi va chạm
+        // Cấu hình tối ưu hệ thống vật lý Top-down chống rung, giật hình khi va chạm tường/quái
         if (rb != null)
         {
             rb.gravityScale = 0f;
@@ -35,71 +63,107 @@ public class PlayerController : MonoBehaviour
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
         }
     }
-    void Start()
+
+    private void Start()
     {
+        // Kích hoạt các Input Action mới
         moveAction.Enable();
+        TalkAction.Enable();
+
+        // Khởi tạo các chỉ số cơ bản
         currentHp = maxHp;
         UpdateHpBar();
+        UpdateMoneyUI();
     }
 
-    
-    void Update()
+    private void Update()
     {
+        // Đọc giá trị di chuyển từ bàn phím/gamepad
         move = moveAction.ReadValue<Vector2>();
-        move = Vector2.ClampMagnitude(move, 1f); // tránh đi chéo nhanh hơn
-        //set flip cho player
-        if (move.x < 0)
-        {
-            spriteRenderer.flipX = true;
-        }
-        else if (move.x > 0)
-        { 
-            spriteRenderer.flipX= false;
-        
-        }
-        //tu dong flip cho player
-        if(move != Vector2.zero)
-        {
-            animator.SetBool("isRun", true);
-        }
-        else
-        {
-            animator.SetBool("isRun", false);
-        }
+        move = Vector2.ClampMagnitude(move, 1f); // Tránh hiện tượng đi chéo nhanh hơn đi thẳng
+
+        HandleFlipAndAnimation();
     }
 
     private void FixedUpdate()
     {
-        // FIX: dùng fixedDeltaTime trong FixedUpdate để thời gian vật lý ổn định
-        Vector2 position=(Vector2)rb.position + move * speed * Time.fixedDeltaTime;
+        if (rb == null) return;
+
+        // Di chuyển nhân vật dựa theo thời gian cố định ổn định của hệ thống vật lý FixedUpdate
+        Vector2 position = (Vector2)rb.position + move * speed * Time.fixedDeltaTime;
         rb.MovePosition(position);
     }
 
+    private void HandleFlipAndAnimation()
+    {
+        if (spriteRenderer == null) return;
+
+        // Xử lý quay mặt (Flip) dựa trên hướng trục X di chuyển
+        if (move.x < 0) spriteRenderer.flipX = true;
+        else if (move.x > 0) spriteRenderer.flipX = false;
+
+        // Kích hoạt trạng thái chuyển cảnh Animation Run chính xác
+        if (animator != null)
+        {
+            animator.SetBool("isRun", move != Vector2.zero);
+        }
+    }
+
+    // Hàm nhận sát thương trực tiếp từ bên ngoài (Đạn quái, Thân quái, Bẫy...)
     public void TakeDamage(float damage)
     {
-        // Cooldown: dính damage xong phải chờ 1s mới dính tiếp
-        if (Time.time < nextDamageTime)
-            return;
-        nextDamageTime = Time.time + damageCooldownSeconds;
+        if (Time.time < nextDamageTime) return; // Khung thời gian bất tử nhấp nháy gánh sát thương
 
-        currentHp -= damage;
-        currentHp=Mathf.Max(currentHp, 0);
+        nextDamageTime = Time.time + damageCooldownSeconds;
+        currentHp = Mathf.Max(currentHp - damage, 0);
         UpdateHpBar();
-        if (currentHp <= 0)
-        {
-            Die();
-        }
+
+        if (currentHp <= 0) Die();
     }
 
     private void Die()
     {
+        Debug.Log("[Player] Đã tử trận!");
         Destroy(gameObject);
     }
+
     protected void UpdateHpBar()
     {
         if (hpBar != null)
         {
             hpBar.fillAmount = currentHp / maxHp;
+        }
+    }
+
+    // --- HỆ THỐNG TIỀN TỆ (MONEY LOGIC) ---
+    public void AddMoney(int amount)
+    {
+        totalMoney += amount;
+        UpdateMoneyUI();
+    }
+
+    private void UpdateMoneyUI()
+    {
+        if (moneyText != null)
+        {
+            moneyText.text = totalMoney.ToString();
+        }
+    }
+
+    // --- HỆ THỐNG PHÁT ÂM THANH (AUDIO LOGIC) ---
+    public void PlayCoinSound()
+    {
+        if (audioManager != null)
+        {
+            audioManager.PlayCoinSound();
+        }
+    }
+
+    public void StartGame()
+    {
+        if (audioManager != null)
+        {
+            audioManager.PlayDefaultAudio();
         }
     }
 }

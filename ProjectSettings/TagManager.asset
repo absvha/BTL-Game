@@ -6,6 +6,10 @@ TagManager:
   tags:
   - PlayerBullet
   - Enemy
+  - EnemyAttack
+  - Explosion
+  - Gold
+  - Wall
   layers:
   - Default
   - TransparentFX
@@ -64,8 +68,14 @@ TagManager:
   - name: Enemy
     uniqueID: 2702917597
     locked: 0
+  - name: Blood
+    uniqueID: 3567908659
+    locked: 0
   - name: HpBar
     uniqueID: 1323278243
+    locked: 0
+  - name: energy
+    uniqueID: 2783259853
     locked: 0
   m_RenderingLayers:
   - Default
